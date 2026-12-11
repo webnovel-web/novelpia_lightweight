@@ -1,0 +1,11 @@
+{
+  "remoteHost": "user@your-linux-build-host",
+  "remotePort": 22,
+  "remotePath": "/home/user/dev/Novelviewer",
+  "cargoBuildJobs": 2,
+  "syncExcludes": [
+    ".git",
+    "target",
+    "dist"
+  ]
+}

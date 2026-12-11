@@ -1,0 +1,10 @@
+/target/
+/dist/
+*.exe
+*.dll
+*.pdb
+*.log
+*.ini
+scripts/build-env.json
+.DS_Store
+Thumbs.db

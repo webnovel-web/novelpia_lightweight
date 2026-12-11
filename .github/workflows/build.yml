@@ -1,0 +1,42 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt -- --check
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Package dist artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target\release\novelviewer.exe dist\novelviewer.exe
+          $dll = Get-ChildItem -Path target\release -Recurse -Filter WebView2Loader.dll | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
+          if ($dll) { Copy-Item $dll.FullName dist\WebView2Loader.dll }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: novelviewer-windows-x64
+          path: dist/
