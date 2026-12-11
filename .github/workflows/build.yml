@@ -83,6 +83,8 @@ jobs:
           targets: x86_64-apple-darwin
 
       - name: Build macOS x86_64 release
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "10.15"
         run: cargo build --release --locked --target x86_64-apple-darwin
 
       - name: Package macOS .app bundle
@@ -103,6 +105,7 @@ jobs:
             <key>CFBundleShortVersionString</key><string>0.1.0</string>
             <key>CFBundleExecutable</key><string>novelviewer</string>
             <key>CFBundlePackageType</key><string>APPL</string>
+            <key>LSMinimumSystemVersion</key><string>10.15</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
           </plist>

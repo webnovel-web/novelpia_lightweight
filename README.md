@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | **Windows (x64)** | Win32 + Microsoft Edge WebView2 (`src/win_app.rs`) | `%LOCALAPPDATA%\Novelviewer\` |
 | **Linux (x86_64)** | GTK3 + WebKitGTK 4.1 (`src/linux_app.rs`) | `~/.config/novelviewer/` |
-| **macOS (x86_64)** | Cocoa + Apple WKWebView (`src/macos_app.rs`) | `~/Library/Application Support/Novelviewer/` |
+| **macOS (x86_64)** | Cocoa + Apple WKWebView (`src/macos_app.rs`, macOS 10.15+) | `~/Library/Application Support/Novelviewer/` |
 
 ## 실측 벤치마크 (Windows 11, Celeron N4120 / 8 GB RAM)
 동일 조건(`https://novelpia.com`, 창 크기 `1120×820`, 15초 안정화, 전체 프로세스 트리 합산):
@@ -103,7 +103,7 @@ Intel Mac 또는 Apple Silicon Mac(Xcode Command Line Tools 설치 필요)에서
 
 ```bash
 rustup target add x86_64-apple-darwin
-cargo build --release --locked --target x86_64-apple-darwin
+MACOSX_DEPLOYMENT_TARGET=10.15 cargo build --release --locked --target x86_64-apple-darwin
 ```
 
 빌드 산출물: `target/x86_64-apple-darwin/release/novelviewer` (GitHub Actions CI가 `Novelviewer.app` 번들까지 자동 패키징합니다.)
