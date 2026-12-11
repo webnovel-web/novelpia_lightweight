@@ -1,4 +1,4 @@
-name: Build Windows Release
+name: Build Multi-Platform Releases
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  windows-x64:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +24,10 @@ jobs:
       - name: Run unit tests
         run: cargo test --locked
 
-      - name: Build release binary
+      - name: Build Windows x64 release
         run: cargo build --release --locked
 
-      - name: Package dist artifact
+      - name: Package Windows dist
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -35,8 +35,81 @@ jobs:
           $dll = Get-ChildItem -Path target\release -Recurse -Filter WebView2Loader.dll | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
           if ($dll) { Copy-Item $dll.FullName dist\WebView2Loader.dll }
 
-      - name: Upload artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: novelviewer-windows-x64
           path: dist/
+
+  linux-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK3 & WebKitGTK 4.1 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Build Linux x86_64 release
+        run: cargo build --release --locked
+
+      - name: Package Linux dist
+        run: |
+          mkdir -p dist
+          cp target/release/novelviewer dist/novelviewer
+          cp assets/app.png dist/novelviewer.png
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: novelviewer-linux-x86_64
+          path: dist/
+
+  macos-x86_64:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x86_64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Build macOS x86_64 release
+        run: cargo build --release --locked --target x86_64-apple-darwin
+
+      - name: Package macOS .app bundle
+        run: |
+          mkdir -p dist/Novelviewer.app/Contents/MacOS
+          mkdir -p dist/Novelviewer.app/Contents/Resources
+          cp target/x86_64-apple-darwin/release/novelviewer dist/Novelviewer.app/Contents/MacOS/novelviewer
+          cp assets/app.png dist/Novelviewer.app/Contents/Resources/app.png
+          cat <<'EOF' > dist/Novelviewer.app/Contents/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Novelviewer</string>
+            <key>CFBundleDisplayName</key><string>Novelpia</string>
+            <key>CFBundleIdentifier</key><string>com.novelviewer.app</string>
+            <key>CFBundleVersion</key><string>0.1.0</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>CFBundleExecutable</key><string>novelviewer</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Upload macOS x86_64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: novelviewer-macos-x86_64
+          path: dist/Novelviewer.app

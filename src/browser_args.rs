@@ -2,6 +2,7 @@ use crate::config::AppConfig;
 
 /// Constructs Chromium / WebView2 command-line flags tuned specifically to minimize
 /// both RAM and CPU overhead for a single-site Novelpia reading window.
+#[allow(dead_code)]
 pub fn build_browser_arguments(cfg: &AppConfig) -> String {
     let mut args: Vec<&str> = vec![
         // Strip browser chrome, extensions, sync, and background network chatter (saves RAM + CPU)

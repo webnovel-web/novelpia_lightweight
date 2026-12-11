@@ -1,3 +1,5 @@
+use crate::filter::blocked_tracker_hosts;
+
 /// Minimal document-start script to cut compositor CPU/GPU work and lazy-load offscreen images
 /// without altering Novelpia's layout or interactive controls.
 pub fn build_document_script(disable_animations: bool) -> String {
@@ -41,6 +43,50 @@ pub fn build_document_script(disable_animations: bool) -> String {
     );
 
     script
+}
+
+/// Lightweight fetch/XHR tracker blocker shared by WebKit hosts (Linux/macOS)
+/// where per-request native network interceptors are not exposed directly.
+#[allow(dead_code)]
+pub fn build_tracker_blocker_script() -> String {
+    let hosts_js: String = blocked_tracker_hosts()
+        .iter()
+        .map(|h| format!("\"{h}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        r#"(function(){{
+  if (window.__nvNetFilter) return;
+  window.__nvNetFilter = true;
+  var blocked = [{hosts_js}];
+  function isBlocked(u) {{
+    if (!u || typeof u !== 'string') return false;
+    var low = u.toLowerCase();
+    for (var i = 0; i < blocked.length; i++) {{
+      if (low.indexOf(blocked[i]) !== -1) return true;
+    }}
+    return false;
+  }}
+  var origFetch = window.fetch;
+  if (origFetch) {{
+    window.fetch = function(input) {{
+      var u = typeof input === 'string' ? input : (input && input.url);
+      if (isBlocked(u)) return Promise.resolve(new Response('', {{ status: 204 }}));
+      return origFetch.apply(this, arguments);
+    }};
+  }}
+  var origOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(m, u) {{
+    if (isBlocked(u)) {{ this.__nvBlocked = true; return; }}
+    return origOpen.apply(this, arguments);
+  }};
+  var origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function() {{
+    if (this.__nvBlocked) return;
+    return origSend.apply(this, arguments);
+  }};
+}})();"#
+    )
 }
 
 #[cfg(test)]

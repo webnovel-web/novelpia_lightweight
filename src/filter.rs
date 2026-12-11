@@ -139,6 +139,7 @@ pub fn is_auth_or_security_url(url: &str) -> bool {
         .any(|domain| host_matches(&host, domain))
 }
 
+#[allow(dead_code)]
 pub fn should_block_request(
     url: &str,
     kind: ResourceKind,
@@ -183,6 +184,49 @@ pub fn should_block_request(
     }
 
     false
+}
+
+/// Generates a WebKit Content Blocker JSON rule list (compatible with Linux WebKitGTK
+/// `UserContentFilterStore` and macOS `WKContentRuleListStore`) from the shared blocklists.
+#[allow(dead_code)]
+pub fn build_webkit_content_rules_json(block_ads_trackers: bool, block_images: bool) -> String {
+    let mut rules: Vec<String> = Vec::new();
+
+    let unless_domains: String = AUTH_AND_SECURITY_DOMAINS
+        .iter()
+        .map(|d| format!("\"*{d}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+
+    if block_ads_trackers {
+        for host in BLOCKED_TRACKER_HOSTS {
+            let escaped = host.replace('.', "\\\\.");
+            rules.push(format!(
+                "{{\"trigger\":{{\"url-filter\":\"^https?://([^/]+\\\\.)?{escaped}([:/]|$)\",\"unless-domain\":[{unless_domains}]}},\"action\":{{\"type\":\"block\"}}}}"
+            ));
+        }
+        for pat in BLOCKED_URL_PATTERNS {
+            let escaped = pat.replace('.', "\\\\.").replace('/', "\\\\/");
+            rules.push(format!(
+                "{{\"trigger\":{{\"url-filter\":\"{escaped}\",\"unless-domain\":[{unless_domains}]}},\"action\":{{\"type\":\"block\"}}}}"
+            ));
+        }
+    }
+
+    if block_images {
+        rules.push(format!(
+            "{{\"trigger\":{{\"url-filter\":\"^https?://\",\"resource-type\":[\"image\",\"media\"],\"unless-domain\":[{unless_domains}]}},\"action\":{{\"type\":\"block\"}}}}"
+        ));
+    }
+
+    format!("[{}]", rules.join(","))
+}
+
+/// Returns the list of blocked tracker hosts for lightweight JS-level filtering on platforms
+/// where a WebView wrapper does not expose native content-rule stores.
+#[allow(dead_code)]
+pub fn blocked_tracker_hosts() -> &'static [&'static str] {
+    BLOCKED_TRACKER_HOSTS
 }
 
 #[cfg(test)]
@@ -290,5 +334,18 @@ mod tests {
         assert!(is_novelpia_url("https://novelpia.com/"));
         assert!(is_novelpia_url("https://m.novelpia.com/viewer/1"));
         assert!(!is_novelpia_url("https://evil-novelpia.com/"));
+    }
+
+    #[test]
+    fn generates_valid_webkit_content_rules_json() {
+        let json = build_webkit_content_rules_json(true, true);
+        assert!(json.starts_with('[') && json.ends_with(']'));
+        assert!(json.contains("googletagmanager\\\\.com"));
+        assert!(json.contains("cueknow\\\\.co\\\\.kr"));
+        assert!(json.contains("\"resource-type\":[\"image\",\"media\"]"));
+        assert!(json.contains("\"*kauth.kakao.com\""));
+
+        let empty = build_webkit_content_rules_json(false, false);
+        assert_eq!(empty, "[]");
     }
 }
