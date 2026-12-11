@@ -1,11 +1,15 @@
-name: Build Multi-Platform Releases
+name: Build and Release
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   windows-x64:
@@ -27,19 +31,22 @@ jobs:
       - name: Build Windows x64 release
         run: cargo build --release --locked
 
-      - name: Package Windows dist
+      - name: Package Windows release zip
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target\release\novelviewer.exe dist\novelviewer.exe
+          New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
+          Copy-Item target\release\novelviewer.exe dist\pkg\novelviewer.exe
           $dll = Get-ChildItem -Path target\release -Recurse -Filter WebView2Loader.dll | Where-Object { $_.DirectoryName -match 'x64' } | Select-Object -First 1
-          if ($dll) { Copy-Item $dll.FullName dist\WebView2Loader.dll }
+          if ($dll) { Copy-Item $dll.FullName dist\pkg\WebView2Loader.dll }
+          Copy-Item README.md dist\pkg\README.md
+          Copy-Item LICENSE dist\pkg\LICENSE
+          Compress-Archive -Path dist\pkg\* -DestinationPath dist\novelviewer-windows-x64.zip -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: novelviewer-windows-x64
-          path: dist/
+          path: dist/novelviewer-windows-x64.zip
 
   linux-x86_64:
     runs-on: ubuntu-latest
@@ -60,17 +67,20 @@ jobs:
       - name: Build Linux x86_64 release
         run: cargo build --release --locked
 
-      - name: Package Linux dist
+      - name: Package Linux release tar.gz
         run: |
-          mkdir -p dist
-          cp target/release/novelviewer dist/novelviewer
-          cp assets/app.png dist/novelviewer.png
+          mkdir -p dist/novelviewer-linux-x86_64
+          cp target/release/novelviewer dist/novelviewer-linux-x86_64/novelviewer
+          cp assets/app.png dist/novelviewer-linux-x86_64/novelviewer.png
+          cp README.md dist/novelviewer-linux-x86_64/README.md
+          cp LICENSE dist/novelviewer-linux-x86_64/LICENSE
+          tar -czf dist/novelviewer-linux-x86_64.tar.gz -C dist novelviewer-linux-x86_64
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
           name: novelviewer-linux-x86_64
-          path: dist/
+          path: dist/novelviewer-linux-x86_64.tar.gz
 
   macos-x86_64:
     runs-on: macos-latest
@@ -87,13 +97,13 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "10.15"
         run: cargo build --release --locked --target x86_64-apple-darwin
 
-      - name: Package macOS .app bundle
+      - name: Package macOS .app release zip
         run: |
-          mkdir -p dist/Novelviewer.app/Contents/MacOS
-          mkdir -p dist/Novelviewer.app/Contents/Resources
-          cp target/x86_64-apple-darwin/release/novelviewer dist/Novelviewer.app/Contents/MacOS/novelviewer
-          cp assets/app.png dist/Novelviewer.app/Contents/Resources/app.png
-          cat <<'EOF' > dist/Novelviewer.app/Contents/Info.plist
+          mkdir -p dist/pkg/Novelviewer.app/Contents/MacOS
+          mkdir -p dist/pkg/Novelviewer.app/Contents/Resources
+          cp target/x86_64-apple-darwin/release/novelviewer dist/pkg/Novelviewer.app/Contents/MacOS/novelviewer
+          cp assets/app.png dist/pkg/Novelviewer.app/Contents/Resources/app.png
+          cat <<'EOF' > dist/pkg/Novelviewer.app/Contents/Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -110,9 +120,39 @@ jobs:
           </dict>
           </plist>
           EOF
+          cp README.md dist/pkg/README.md
+          cp LICENSE dist/pkg/LICENSE
+          (cd dist/pkg && zip -r ../novelviewer-macos-x86_64.zip Novelviewer.app README.md LICENSE)
 
       - name: Upload macOS x86_64 artifact
         uses: actions/upload-artifact@v4
         with:
           name: novelviewer-macos-x86_64
-          path: dist/Novelviewer.app
+          path: dist/novelviewer-macos-x86_64.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows-x64, linux-x86_64, macos-x86_64]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd release-assets
+          sha256sum novelviewer-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/novelviewer-windows-x64.zip
+            release-assets/novelviewer-linux-x86_64.tar.gz
+            release-assets/novelviewer-macos-x86_64.zip
+            release-assets/SHA256SUMS.txt
